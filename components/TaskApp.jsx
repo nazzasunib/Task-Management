@@ -378,6 +378,34 @@ async function saveUrlInApp(url, filename) {
   }
 }
 
+
+// jsPDF's built-in fonts only know Latin letters, so Bangla (and other scripts) came out as garbage.
+// Text that has such letters is drawn by the browser itself (correct shaping) onto a canvas and placed
+// in the PDF as a crisp image. Plain English text still goes through the normal PDF text path.
+const NEEDS_IMAGE_TEXT = /[^\u0000-ɏ -⁯₠-⃏]/;
+function textImage(text, widthPt, sizePt, { bold = false, color = '#111827' } = {}) {
+  const SC = 3, lineH = Math.round(sizePt * 1.45);
+  const font = `${bold ? '700 ' : '400 '}${sizePt * SC}px "Noto Sans Bengali","Nirmala UI","Vrinda","Segoe UI",system-ui,sans-serif`;
+  const meas = document.createElement('canvas').getContext('2d');
+  meas.font = font;
+  const maxW = widthPt * SC;
+  const lines = [];
+  String(text).split('\n').forEach(par => {
+    let cur = '';
+    par.split(/(\s+)/).forEach(tok => {
+      const next = cur + tok;
+      if (cur && meas.measureText(next.trimEnd()).width > maxW) { lines.push(cur.trimEnd()); cur = tok.trimStart(); }
+      else cur = next;
+    });
+    lines.push(cur.trimEnd());
+  });
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(maxW); c.height = lines.length * lineH * SC;
+  const g = c.getContext('2d');
+  g.font = font; g.fillStyle = color; g.textBaseline = 'middle';
+  lines.forEach((ln, i) => g.fillText(ln, 0, (i + 0.5) * lineH * SC));
+  return { data: c.toDataURL('image/png'), w: widthPt, h: lines.length * lineH };
+}
 async function ensurePdfLibs() {
   if (typeof window !== 'undefined' && window.jspdf && window.jspdf.jsPDF && window.jspdf.__autotable) return;
   const { jsPDF } = await import('jspdf');
@@ -398,7 +426,9 @@ async function downloadSummaryPdf({ user, from, to, byDate, dates, total, comple
   doc.text('Task Summary', marginX, 46);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.setTextColor(100, 116, 139);
   doc.text(`${fmtShort(from <= to ? from : to)} \u2013 ${fmtShort(from <= to ? to : from)}`, marginX, 65);
-  doc.text(`${user.name} \u00b7 generated ${new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}`, marginX, 80);
+  const genLine = `${user.name} \u00b7 generated ${new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  if (NEEDS_IMAGE_TEXT.test(genLine)) { const im = textImage(genLine, pageWidth - marginX * 2, 10.5, { color: '#64748b' }); doc.addImage(im.data, 'PNG', marginX, 80 - 10, im.w, im.h); }
+  else doc.text(genLine, marginX, 80);
   doc.setDrawColor(226, 232, 240); doc.line(marginX, 92, pageWidth - marginX, 92);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(124, 58, 237);
   doc.text(`${total} task${total !== 1 ? 's' : ''} \u00b7 ${completed} completed \u00b7 ${total - completed} pending`, marginX, 108);
@@ -434,7 +464,14 @@ async function downloadSummaryPdf({ user, from, to, byDate, dates, total, comple
       if (y > pageHeight - 120) { doc.addPage(); y = 50; }
       doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.setTextColor(11, 31, 58);
       doc.text(fmtLong(dateKey), marginX, y);
-      const rows = byDate[dateKey].map(t => [t.title, t.category, t.priority, statusLabel(t)]);
+      const COLW = [295, 80, 55, 85];
+      const pics = {};
+      const rows = byDate[dateKey].map((t, ri) => [t.title, t.category, t.priority, statusLabel(t)].map((v, ci) => {
+        if (!hasAutoTable || !NEEDS_IMAGE_TEXT.test(String(v))) return v;
+        const im = textImage(v, COLW[ci] - 12, 9.5);
+        pics[ri + ':' + ci] = im;
+        return { content: '', styles: { minCellHeight: im.h + 12 } };
+      }));
 
       if (hasAutoTable) {
         doc.autoTable({
@@ -446,6 +483,12 @@ async function downloadSummaryPdf({ user, from, to, byDate, dates, total, comple
           headStyles: { fillColor: [11, 31, 58], textColor: 255, fontStyle: 'bold' },
           alternateRowStyles: { fillColor: [248, 250, 252] },
           theme: 'grid',
+          columnStyles: { 0: { cellWidth: COLW[0] }, 1: { cellWidth: COLW[1] }, 2: { cellWidth: COLW[2] }, 3: { cellWidth: COLW[3] } },
+          didDrawCell: (d) => {
+            if (d.section !== 'body') return;
+            const im = pics[d.row.index + ':' + d.column.index];
+            if (im) doc.addImage(im.data, 'PNG', d.cell.x + 6, d.cell.y + 6, im.w, im.h);
+          },
         });
       } else {
         // fallback if the autoTable plugin failed to load: simple plain-text rows
