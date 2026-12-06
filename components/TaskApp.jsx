@@ -433,26 +433,8 @@ async function downloadSummaryPdf({ user, from, to, byDate, dates, total, comple
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(124, 58, 237);
   doc.text(`${total} task${total !== 1 ? 's' : ''} \u00b7 ${completed} completed \u00b7 ${total - completed} pending`, marginX, 108);
 
-  // On-Time vs Late performance bar, drawn directly with jsPDF's vector primitives (no extra
-  // library needed) so it travels with the rest of the downloadable summary.
-  let y;
-  const barW = pageWidth - marginX * 2, barH = 11, barY = 122;
-  if (completed > 0) {
-    const onTimePct = Math.round((onTime / completed) * 100);
-    const latePct = 100 - onTimePct;
-    const onTimeW = barW * (onTime / completed);
-    doc.setFillColor(226, 232, 240); doc.rect(marginX, barY, barW, barH, 'F');
-    if (onTime > 0) { doc.setFillColor(16, 185, 129); doc.rect(marginX, barY, onTimeW, barH, 'F'); }
-    if (late > 0) { doc.setFillColor(244, 63, 94); doc.rect(marginX + onTimeW, barY, barW - onTimeW, barH, 'F'); }
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(100, 116, 139);
-    doc.text(`On-Time ${onTimePct}% (${onTime})`, marginX, barY + 24);
-    doc.text(`Late ${latePct}% (${late})`, pageWidth - marginX, barY + 24, { align: 'right' });
-    y = barY + 44;
-  } else {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(148, 163, 184);
-    doc.text('No completed tasks in this range yet \u2014 on-time/late performance will appear here once tasks are done.', marginX, barY + 8);
-    y = barY + 30;
-  }
+  // (the On-Time vs Late bar is shown on screen only, not in the download)
+  let y = 132;
   const hasAutoTable = typeof doc.autoTable === 'function';
 
   if (!dates.length) {
