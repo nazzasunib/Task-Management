@@ -448,12 +448,29 @@ async function downloadSummaryPdf({ user, from, to, byDate, dates, total, comple
       doc.text(fmtLong(dateKey), marginX, y);
       const COLW = [295, 80, 55, 85];
       const pics = {};
-      const rows = byDate[dateKey].map((t, ri) => [t.title, t.category, t.priority, statusLabel(t)].map((v, ci) => {
-        if (!hasAutoTable || !NEEDS_IMAGE_TEXT.test(String(v))) return v;
-        const im = textImage(v, COLW[ci] - 12, 9.5);
-        pics[ri + ':' + ci] = im;
-        return { content: '', styles: { minCellHeight: im.h + 12 } };
-      }));
+      // one row per task; a task that has a description gets a grey line of text right under it
+      const rows = [];
+      byDate[dateKey].forEach((t) => {
+        const ri = rows.length;
+        rows.push([t.title, t.category, t.priority, statusLabel(t)].map((v, ci) => {
+          if (!hasAutoTable || !NEEDS_IMAGE_TEXT.test(String(v))) return v;
+          const im = textImage(v, COLW[ci] - 12, 9.5);
+          pics[ri + ':' + ci] = im;
+          return { content: '', styles: { minCellHeight: im.h + 12 } };
+        }));
+        const desc = (t.description || '').trim();
+        if (desc && hasAutoTable) {
+          const di = rows.length;
+          const full = COLW[0] + COLW[1] + COLW[2] + COLW[3];
+          if (NEEDS_IMAGE_TEXT.test(desc)) {
+            const im = textImage(desc, full - 12, 8.5, { color: '#64748b' });
+            pics[di + ':0'] = im;
+            rows.push([{ content: '', colSpan: 4, styles: { minCellHeight: im.h + 10 } }]);
+          } else {
+            rows.push([{ content: desc, colSpan: 4, styles: { fontSize: 8.5, textColor: [100, 116, 139] } }]);
+          }
+        }
+      });
 
       if (hasAutoTable) {
         doc.autoTable({
@@ -476,7 +493,7 @@ async function downloadSummaryPdf({ user, from, to, byDate, dates, total, comple
         // fallback if the autoTable plugin failed to load: simple plain-text rows
         let ry = y + 20;
         doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(17, 24, 39);
-        rows.forEach(r => {
+        rows.filter(r => r.length === 4).forEach(r => {
           if (ry > pageHeight - 50) { doc.addPage(); ry = 50; }
           doc.text(`\u2022 ${r[0]}  \u2014  ${r[1]} / ${r[2]} / ${r[3]}`, marginX + 10, ry);
           ry += 16;
