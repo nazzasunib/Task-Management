@@ -11,6 +11,7 @@ import { getSupabase, isConfigured, siteOrigin } from "@/lib/supabase";
 import { friendlyError } from "@/lib/errors";
 import { createStore } from "@/lib/store";
 import { saveOfflineUser, readOfflineUser, clearOfflineData, isOfflineError, registerServiceWorker } from "@/lib/offline";
+import CallsPage from "@/components/CallsPage";
 import { syncReminders, startWebReminders, normalizeSettings, sendTestReminder, openExactAlarmSettings, getReminderStatus, isNativeApp } from "@/lib/reminders";
 
 const LOGO_ICON = "/logo-icon.png";
@@ -19,6 +20,7 @@ const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
 /* ======================= ICONS ======================= */
 const ICON_PATHS = {
+  phone: <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/>,
   sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/></>,
   moon: <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>,
   monitor: <><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></>,
@@ -122,6 +124,7 @@ const PRIORITIES = ['Low', 'Medium', 'High'];
 const NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', icon: 'home' },
   { key: 'today', label: "Today's Tasks", icon: 'checkSquare' },
+  { key: 'calls', label: 'Calls', icon: 'phone' },
   { key: 'all', label: 'All Tasks', icon: 'list' },
   { key: 'calendar', label: 'Calendar', icon: 'calendar' },
   { key: 'notes', label: 'Notes', icon: 'folder' },
@@ -153,7 +156,7 @@ const APP_TABS = [
   { key: 'calendar', label: 'Calendar', icon: 'calendar' },
   { key: 'notes', label: 'Notes', icon: 'folder' },
 ];
-const APP_MORE_KEYS = ['all', 'summary', 'settings'];
+const APP_MORE_KEYS = ['calls', 'all', 'summary', 'settings'];
 
 function BottomNav({ view, setView }) {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -1528,7 +1531,7 @@ function ThemeSwitch() {
 }
 
 function Header({ appMode, view, onOpenMobile, searchQuery, setSearchQuery, tasks, reminders, user, onGoSettings, onUndo, onRedo, canUndo, canRedo, undoLabel, redoLabel, syncState }) {
-  const titleMap = { dashboard: 'Dashboard', today: "Today's Tasks", all: 'All Tasks', calendar: 'Calendar', completed: 'Completed Tasks', pending: 'Pending Tasks', notes: 'Notes', summary: 'Summary', settings: 'Settings' };
+  const titleMap = { dashboard: 'Dashboard', today: "Today's Tasks", calls: 'Calls', all: 'All Tasks', calendar: 'Calendar', completed: 'Completed Tasks', pending: 'Pending Tasks', notes: 'Notes', summary: 'Summary', settings: 'Settings' };
   const [mobileSearch, setMobileSearch] = useState(false);
   return (
     <header className="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-line px-4 md:px-8 py-4 flex items-center justify-between gap-3">
@@ -2630,6 +2633,11 @@ function Workspace({ user, onLogout, onUpdateUser, onChangePassword, store, remo
         : { ...t, status: 'completed', completedAt: new Date().toISOString() }
     ) : t), label);
     setViewingTask(v => v && v.id === id ? { ...v, status: v.status === 'completed' ? 'pending' : 'completed' } : v);
+    // a NidusFlow call task ("nf-<follow-up id>") marked done here is marked done in NidusFlow too
+    if (target && target.status !== 'completed' && String(id).startsWith('nf-')) {
+      getSupabase().from('nf_followups').update({ status: 'Completed', reached: 'Yes', completed_at: new Date().toISOString(), completed_by: user.id })
+        .eq('id', String(id).slice(3)).eq('status', 'Pending').then(() => {}, () => {});
+    }
   };
   const requestDelete = (task) => setDeleteTarget(task);
   const confirmDelete = () => {
@@ -2702,6 +2710,7 @@ function Workspace({ user, onLogout, onUpdateUser, onChangePassword, store, remo
           {view === 'completed' && <CompletedPage tasks={tasks} searchQuery={searchQuery} {...handlers} />}
           {view === 'pending' && <PendingPage tasks={tasks} searchQuery={searchQuery} {...handlers} />}
           {view === 'notes' && <NotesPage user={user} store={store} remote={remote} initial={initialNotes} />}
+          {view === 'calls' && <CallsPage user={user} searchQuery={searchQuery} />}
           {view === 'summary' && <SummaryPage tasks={tasks} user={user} />}
           {view === 'settings' && <SettingsPage tasks={tasks} onClearAll={clearAll} user={user} onLogout={onLogout} onUpdateUser={onUpdateUser} onChangePassword={onChangePassword} />}
         </main>
