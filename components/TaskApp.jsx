@@ -2519,7 +2519,7 @@ function Workspace({ user, onLogout, onUpdateUser, onChangePassword, store, remo
     const { tasks: rolled } = runRollover(initialTasks, user.id);
     return rolled;
   });
-  // NidusFlow call tasks ("nf-<follow-up id>") live on the Calls page, not in the task lists
+  // NidusFlow call tasks ("nf-<follow-up id>") are left out of Today's Tasks (they are on the Calls page)
   const visibleTasks = useMemo(() => tasks.filter(t => !String(t.id).startsWith('nf-')), [tasks]);
   // Another of this person's devices changed something: take it in without an undo entry.
   useEffect(() => {
@@ -2601,12 +2601,12 @@ function Workspace({ user, onLogout, onUpdateUser, onChangePassword, store, remo
   const taskCounts = useMemo(() => {
     const map = {};
     // Long tasks put a dot on every day of their run, not only the start day.
-    visibleTasks.forEach(t => {
+    tasks.forEach(t => {
       const end = effectiveEnd(t);
       for (let k = taskStart(t); k <= end; k = addDays(k, 1)) map[k] = (map[k] || 0) + 1;
     });
     return map;
-  }, [visibleTasks]);
+  }, [tasks]);
 
   const openAdd = (date) => { setAddDefaultDate(date || todayKey()); setEditingTask(null); setAddOpen(true); };
   const openEdit = (task) => { setEditingTask(task); setViewingTask(null); setAddOpen(true); };
@@ -2696,24 +2696,24 @@ function Workspace({ user, onLogout, onUpdateUser, onChangePassword, store, remo
     <div className="flex h-screen overflow-hidden bg-bg font-body">
       {!appMode && <Sidebar view={view} setView={setView} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} user={user} onLogout={onLogout} />}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Header appMode={appMode} view={view} onOpenMobile={() => setMobileOpen(true)} searchQuery={searchQuery} setSearchQuery={setSearchQuery} tasks={visibleTasks} reminders={reminders} user={user} onGoSettings={() => setView('settings')}
+        <Header appMode={appMode} view={view} onOpenMobile={() => setMobileOpen(true)} searchQuery={searchQuery} setSearchQuery={setSearchQuery} tasks={tasks} reminders={reminders} user={user} onGoSettings={() => setView('settings')}
           onUndo={doUndo} onRedo={doRedo} canUndo={canUndo} canRedo={canRedo} undoLabel={undoLabel} redoLabel={redoLabel} syncState={syncState} />
         <main key={view} className={`app-scroll tm-page flex-1 overflow-y-auto px-4 md:px-8 py-6${appMode ? ' tm-app-main' : ''}`}>
           {view === 'dashboard' && (
-            <DashboardPage tasks={visibleTasks} rangeFrom={dashRangeFrom} rangeTo={dashRangeTo}
+            <DashboardPage tasks={tasks} rangeFrom={dashRangeFrom} rangeTo={dashRangeTo}
               setRangeFrom={setDashRangeFrom} setRangeTo={setDashRangeTo}
               taskCounts={taskCounts} searchQuery={searchQuery} onOpenAdd={openAdd} {...handlers} />
           )}
           {view === 'today' && (
             <TodayTasksPage tasks={visibleTasks} searchQuery={searchQuery} onOpenAdd={openAdd} {...handlers} />
           )}
-          {view === 'all' && <AllTasksPage tasks={visibleTasks} searchQuery={searchQuery} taskCounts={taskCounts} onOpenAdd={openAdd} {...handlers} />}
-          {view === 'calendar' && <CalendarPage tasks={visibleTasks} taskCounts={taskCounts} onOpenAdd={openAdd} {...handlers} />}
-          {view === 'completed' && <CompletedPage tasks={visibleTasks} searchQuery={searchQuery} {...handlers} />}
-          {view === 'pending' && <PendingPage tasks={visibleTasks} searchQuery={searchQuery} {...handlers} />}
+          {view === 'all' && <AllTasksPage tasks={tasks} searchQuery={searchQuery} taskCounts={taskCounts} onOpenAdd={openAdd} {...handlers} />}
+          {view === 'calendar' && <CalendarPage tasks={tasks} taskCounts={taskCounts} onOpenAdd={openAdd} {...handlers} />}
+          {view === 'completed' && <CompletedPage tasks={tasks} searchQuery={searchQuery} {...handlers} />}
+          {view === 'pending' && <PendingPage tasks={tasks} searchQuery={searchQuery} {...handlers} />}
           {view === 'notes' && <NotesPage user={user} store={store} remote={remote} initial={initialNotes} />}
           {view === 'calls' && <CallsPage user={user} searchQuery={searchQuery} />}
-          {view === 'summary' && <SummaryPage tasks={visibleTasks} user={user} />}
+          {view === 'summary' && <SummaryPage tasks={tasks} user={user} />}
           {view === 'settings' && <SettingsPage tasks={tasks} onClearAll={clearAll} user={user} onLogout={onLogout} onUpdateUser={onUpdateUser} onChangePassword={onChangePassword} />}
         </main>
       </div>
